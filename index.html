@@ -1,0 +1,354 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <title>PDC Security Scanner</title>
+
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+      background: #f3f6fa;
+      color: #142b49;
+    }
+
+    .container {
+      max-width: 500px;
+      margin: 25px auto;
+      background: white;
+      padding: 24px;
+      border-radius: 16px;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.07);
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 25px;
+    }
+
+    .header h2 {
+      margin-bottom: 8px;
+    }
+
+    .header p {
+      color: #788596;
+      font-size: 13px;
+    }
+
+    .info {
+      background: #f1f4f8;
+      border-radius: 9px;
+      padding: 14px;
+      font-size: 13px;
+      margin-bottom: 20px;
+      line-height: 1.7;
+    }
+
+    button {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 9px;
+      background: #142b49;
+      color: white;
+      font-weight: bold;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      background: #8995a3;
+      cursor: not-allowed;
+    }
+
+    #reader {
+      width: 100%;
+      margin-top: 20px;
+    }
+
+    .message {
+      margin-top: 18px;
+      padding: 13px;
+      border-radius: 8px;
+      background: #f1f4f8;
+      font-size: 13px;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+
+    .success {
+      background: #eaf7ee;
+      color: #176b35;
+    }
+
+    .error {
+      background: #fff0f0;
+      color: #c62828;
+    }
+
+    .footer {
+      margin-top: 25px;
+      text-align: center;
+      color: #8995a3;
+      font-size: 11px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="container">
+
+    <div class="header">
+      <h2>PDC SECURITY SCANNER</h2>
+      <p>QR Checkpoint Patrol System</p>
+    </div>
+
+    <div class="info">
+      <strong>Petugas:</strong>
+      <span id="namaPetugas">-</span>
+      <br>
+
+      <strong>PDC:</strong>
+      <span id="pdc">-</span>
+      <br>
+
+      <strong>Putaran:</strong>
+      <span id="putaran">-</span>
+    </div>
+
+    <button
+      id="tombolScan"
+      onclick="bukaKamera()">
+      BUKA KAMERA
+    </button>
+
+    <div id="reader"></div>
+
+    <div
+      id="pesan"
+      class="message">
+      Tekan BUKA KAMERA untuk memulai scan QR.
+    </div>
+
+    <div class="footer">
+      PDC DIGITAL PORTAL<br>
+      Supply Demand & Physical Logistics<br>
+      Astra Isuzu
+    </div>
+
+  </div>
+
+
+  <script>
+
+    // ==========================================
+    // 1. MEMBACA DATA DARI PORTAL
+    // ==========================================
+
+    const parameter = new URLSearchParams(
+      window.location.search
+    );
+
+    const namaPetugas = parameter.get('petugas') || '';
+
+    const pdc = parameter.get('pdc') || '';
+
+    const putaran = parameter.get('putaran') || '';
+
+    document.getElementById('namaPetugas').textContent =
+      namaPetugas || '-';
+
+    document.getElementById('pdc').textContent =
+      pdc || '-';
+
+    document.getElementById('putaran').textContent =
+      putaran || '-';
+
+
+    // ==========================================
+    // 2. VARIABEL SCANNER
+    // ==========================================
+
+    let scanner = null;
+
+    let sedangScan = false;
+
+
+    // ==========================================
+    // 3. TAMPILKAN PESAN
+    // ==========================================
+
+    function tampilkanPesan(teks, jenis) {
+
+      const pesan = document.getElementById('pesan');
+
+      pesan.textContent = teks;
+
+      pesan.className = 'message ' + (jenis || '');
+
+    }
+
+
+    // ==========================================
+    // 4. BUKA KAMERA HP
+    // ==========================================
+
+    async function bukaKamera() {
+
+      if (sedangScan) return;
+
+      if (typeof Html5Qrcode === 'undefined') {
+
+        tampilkanPesan(
+          'Library scanner gagal dimuat. Periksa koneksi internet.',
+          'error'
+        );
+
+        return;
+
+      }
+
+      const tombol = document.getElementById('tombolScan');
+
+      tombol.disabled = true;
+
+      tombol.textContent = 'MEMBUKA KAMERA...';
+
+      try {
+
+        scanner = new Html5Qrcode('reader');
+
+        await scanner.start(
+
+          { facingMode: 'environment' },
+
+          {
+            fps: 10,
+            qrbox: {
+              width: 250,
+              height: 250
+            },
+            aspectRatio: 1
+          },
+
+          function(teksQR) {
+
+            if (sedangScan) return;
+
+            sedangScan = true;
+
+            prosesHasilScan(teksQR);
+
+          },
+
+          function() {}
+
+        );
+
+        tombol.textContent = 'KAMERA AKTIF';
+
+        tampilkanPesan(
+          'Kamera aktif. Arahkan ke QR checkpoint.',
+          'success'
+        );
+
+      } catch (error) {
+
+        sedangScan = false;
+
+        tombol.disabled = false;
+
+        tombol.textContent = 'COBA BUKA KAMERA LAGI';
+
+        tampilkanPesan(
+          'Kamera gagal dibuka: ' + error,
+          'error'
+        );
+
+      }
+
+    }
+
+
+    // ==========================================
+    // 5. PROSES HASIL QR
+    // ==========================================
+
+    async function prosesHasilScan(teksQR) {
+
+      try {
+
+        if (scanner) {
+          await scanner.stop();
+        }
+
+        tampilkanPesan(
+          'QR berhasil dibaca. Mengirim hasil ke portal...',
+          'success'
+        );
+
+        // Kirim token QR ke tab portal
+        if (window.opener && !window.opener.closed) {
+
+          window.opener.postMessage({
+
+            tipe: 'PDC_PATROLI_QR',
+
+            qrToken: teksQR
+
+          }, '*');
+
+          tampilkanPesan(
+            'QR berhasil dibaca dan dikirim ke portal. Kembali ke tab portal untuk melanjutkan pemeriksaan.',
+            'success'
+          );
+
+          document.getElementById('tombolScan').style.display =
+            'none';
+
+        } else {
+
+          tampilkanPesan(
+            'Halaman portal tidak ditemukan. Buka scanner melalui tombol di portal.',
+            'error'
+          );
+
+          sedangScan = false;
+
+          document.getElementById('tombolScan').disabled = false;
+
+          document.getElementById('tombolScan').textContent =
+            'SCAN ULANG';
+
+        }
+
+      } catch (error) {
+
+        tampilkanPesan(
+          'Gagal mengirim hasil scan: ' + error,
+          'error'
+        );
+
+        sedangScan = false;
+
+        document.getElementById('tombolScan').disabled = false;
+
+      }
+
+    }
+
+  </script>
+
+</body>
+</html>
