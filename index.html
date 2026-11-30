@@ -51,7 +51,8 @@
       padding: 14px;
       font-size: 13px;
       margin-bottom: 20px;
-      line-height: 1.7;
+      line-height: 1.8;
+      overflow-wrap: anywhere;
     }
 
     button {
@@ -101,6 +102,7 @@
       text-align: center;
       color: #8995a3;
       font-size: 11px;
+      line-height: 1.7;
     }
   </style>
 </head>
@@ -135,9 +137,7 @@
 
     <div id="reader"></div>
 
-    <div
-      id="pesan"
-      class="message">
+    <div id="pesan" class="message">
       Tekan BUKA KAMERA untuk memulai scan QR.
     </div>
 
@@ -152,19 +152,18 @@
 
   <script>
 
-    // ==========================================
+    // ==================================================
     // 1. MEMBACA DATA DARI PORTAL
-    // ==========================================
+    // ==================================================
 
     const parameter = new URLSearchParams(
       window.location.search
     );
 
     const namaPetugas = parameter.get('petugas') || '';
-
     const pdc = parameter.get('pdc') || '';
-
     const putaran = parameter.get('putaran') || '';
+    const idPutaran = parameter.get('idPutaran') || '';
 
     document.getElementById('namaPetugas').textContent =
       namaPetugas || '-';
@@ -176,18 +175,18 @@
       putaran || '-';
 
 
-    // ==========================================
+    // ==================================================
     // 2. VARIABEL SCANNER
-    // ==========================================
+    // ==================================================
 
     let scanner = null;
-
     let sedangScan = false;
+    let kameraAktif = false;
 
 
-    // ==========================================
+    // ==================================================
     // 3. TAMPILKAN PESAN
-    // ==========================================
+    // ==================================================
 
     function tampilkanPesan(teks, jenis) {
 
@@ -200,13 +199,24 @@
     }
 
 
-    // ==========================================
-    // 4. BUKA KAMERA HP
-    // ==========================================
+    // ==================================================
+    // 4. BUKA KAMERA
+    // ==================================================
 
     async function bukaKamera() {
 
-      if (sedangScan) return;
+      if (sedangScan || kameraAktif) return;
+
+      if (!idPutaran || !pdc || !namaPetugas) {
+
+        tampilkanPesan(
+          'Data sesi tidak lengkap. Buka scanner melalui portal patroli.',
+          'error'
+        );
+
+        return;
+
+      }
 
       if (typeof Html5Qrcode === 'undefined') {
 
@@ -224,6 +234,7 @@
       tombol.disabled = true;
 
       tombol.textContent = 'MEMBUKA KAMERA...';
+
 
       try {
 
@@ -256,6 +267,9 @@
 
         );
 
+
+        kameraAktif = true;
+
         tombol.textContent = 'KAMERA AKTIF';
 
         tampilkanPesan(
@@ -266,6 +280,8 @@
       } catch (error) {
 
         sedangScan = false;
+
+        kameraAktif = false;
 
         tombol.disabled = false;
 
@@ -281,68 +297,82 @@
     }
 
 
-    // ==========================================
-    // 5. PROSES HASIL QR
-    // ==========================================
+    // ==================================================
+    // 5. BACA DAN KIRIM HASIL QR KE PORTAL
+    // ==================================================
 
     async function prosesHasilScan(teksQR) {
 
       try {
 
-        if (scanner) {
+        if (scanner && kameraAktif) {
+
           await scanner.stop();
+
+          kameraAktif = false;
+
         }
 
+
         tampilkanPesan(
-          'QR berhasil dibaca. Mengirim hasil ke portal...',
+          'QR terbaca. Mengirim token ke portal...',
           'success'
         );
 
-        // Kirim token QR ke tab portal
-        if (window.opener && !window.opener.closed) {
 
-          window.opener.postMessage({
+        // Pastikan scanner dibuka dari tab portal
+        if (!window.opener || window.opener.closed) {
 
-            tipe: 'PDC_PATROLI_QR',
-
-            qrToken: teksQR
-
-          }, '*');
-
-          tampilkanPesan(
-            'QR berhasil dibaca dan dikirim ke portal. Kembali ke tab portal untuk melanjutkan pemeriksaan.',
-            'success'
+          throw new Error(
+            'Tab portal tidak ditemukan. Buka scanner melalui tombol di portal.'
           );
-
-          document.getElementById('tombolScan').style.display =
-            'none';
-
-        } else {
-
-          tampilkanPesan(
-            'Halaman portal tidak ditemukan. Buka scanner melalui tombol di portal.',
-            'error'
-          );
-
-          sedangScan = false;
-
-          document.getElementById('tombolScan').disabled = false;
-
-          document.getElementById('tombolScan').textContent =
-            'SCAN ULANG';
 
         }
 
-      } catch (error) {
+
+        // Kirim token ke halaman portal
+        window.opener.postMessage({
+
+          tipe: 'PDC_PATROLI_QR',
+
+          qrToken: teksQR,
+
+          idPutaran: idPutaran
+
+        }, '*');
+
+
+        document.getElementById('tombolScan').style.display =
+          'none';
 
         tampilkanPesan(
-          'Gagal mengirim hasil scan: ' + error,
-          'error'
+          'QR berhasil dikirim. Kembali ke tab PDC Digital Portal untuk melanjutkan pemeriksaan.',
+          'success'
         );
+
+
+        // Tutup tab scanner setelah pesan dikirim
+        setTimeout(function() {
+
+          window.close();
+
+        }, 1200);
+
+
+      } catch (error) {
 
         sedangScan = false;
 
-        document.getElementById('tombolScan').disabled = false;
+        tampilkanPesan(
+          error.message || 'Gagal mengirim hasil scan.',
+          'error'
+        );
+
+        const tombol = document.getElementById('tombolScan');
+
+        tombol.disabled = false;
+
+        tombol.textContent = 'SCAN ULANG';
 
       }
 
